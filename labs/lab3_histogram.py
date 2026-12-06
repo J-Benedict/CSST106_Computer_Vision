@@ -10,6 +10,13 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
+from utils.apple_ui import (
+    LAB_BY_ID,
+    render_lab_workspace_header,
+    render_qa_cards,
+    render_section_label,
+    render_telemetry_strip,
+)
 from utils.cv_helpers import bgr_to_rgb, compute_image_entropy, load_bgr_image
 
 
@@ -137,58 +144,64 @@ def make_lab3_hist_figure(res: Dict[str, Any]):
 
 
 def render(sample_paths: Dict[str, Path]) -> None:
-    """Render Lab Activity 3 Streamlit UI."""
-    st.header("Lab Activity 3: Histogram Equalization & Contrast Adjustment")
-    st.caption("Course: CSST106 | Topic: Histogram Equalization & Contrast Adjustment | Week No.: 4 – 5")
+    """Render Lab Activity 3 Apple-inspired interactive workspace UI."""
+    accent = LAB_BY_ID["lab_03"]["accent"]
+    objective_md = """
+    **Objective:** Understand and implement histogram equalization to enhance image contrast, compare
+    global equalization vs. linear contrast stretching vs. Contrast Limited Adaptive Histogram Equalization (CLAHE),
+    and analyze intensity histograms, Cumulative Distribution Functions (CDFs), and noise amplification.
 
-    with st.expander("Objective & Procedure Overview", expanded=False):
-        st.markdown(
-            """
-            **Objective:** Understand and implement histogram equalization to enhance image contrast, compare
-            global equalization vs. linear contrast stretching vs. Contrast Limited Adaptive Histogram Equalization (CLAHE),
-            and analyze intensity histograms, Cumulative Distribution Functions (CDFs), and noise amplification.
+    **Procedure / Algorithms:**
+    1. Load a low-contrast grayscale or color image.
+    2. Apply **Global Histogram Equalization** (`cv2.equalizeHist` directly on grayscale, or on the `Y` luminance
+       channel in `cv2.COLOR_BGR2YUV` for color images so hue and saturation remain natural).
+    3. Apply **Linear Contrast Stretching** via percentile range mapping `[p_low, p_high] → [0, 255]` and linear gain/bias `I_out = α·I_in + β`.
+    4. Apply **CLAHE** (`cv2.createCLAHE(clipLimit, tileGridSize)`) for localized tile-based contrast enhancement.
+    5. Compare side-by-side image clarity alongside intensity histograms and CDF curves.
+    """
+    render_lab_workspace_header("lab_03", objective_md)
 
-            **Procedure / Algorithms:**
-            1. Load a low-contrast grayscale or color image.
-            2. Apply **Global Histogram Equalization** (`cv2.equalizeHist` directly on grayscale, or on the `Y` luminance
-               channel in `cv2.COLOR_BGR2YUV` for color images so hue and saturation remain natural).
-            3. Apply **Linear Contrast Stretching** via percentile range mapping `[p_low, p_high] → [0, 255]` and linear gain/bias `I_out = α·I_in + β`.
-            4. Apply **CLAHE** (`cv2.createCLAHE(clipLimit, tileGridSize)`) for localized tile-based contrast enhancement.
-            5. Compare side-by-side image clarity alongside intensity histograms and CDF curves.
-            """
-        )
+    with st.container(border=True, key="panel_lab3_controls"):
+        render_section_label("Mode & Contrast Control Deck")
+        col_src1, col_src2 = st.columns([1.2, 2.0], gap="medium")
+        with col_src1:
+            color_mode = st.segmented_control(
+                "Processing Mode",
+                ["Grayscale", "Color (YUV Luminance)"],
+                default="Grayscale",
+                key="lab3_mode",
+            ) or "Grayscale"
+        with col_src2:
+            uploaded = st.file_uploader(
+                "Upload a custom image (optional — bundled low-contrast samples pre-loaded)",
+                type=["png", "jpg", "jpeg", "bmp"],
+                key="lab3_upload",
+            )
 
-    col_src1, col_src2 = st.columns([1, 2])
-    with col_src1:
-        color_mode = st.radio(
-            "Processing Mode",
-            ["Grayscale", "Color (YUV Luminance)"],
-            horizontal=False,
-            key="lab3_mode",
-        )
-    with col_src2:
-        uploaded = st.file_uploader(
-            "Upload a custom image (optional — bundled low-contrast samples pre-loaded)",
-            type=["png", "jpg", "jpeg", "bmp"],
-            key="lab3_upload",
-        )
+        c1, c2, c3, c4 = st.columns(4, gap="medium")
+        with c1:
+            p_low = st.slider("Stretch Low Percentile (%)", 0.0, 20.0, 2.0, step=0.5, key="lab3_plow")
+            p_high = st.slider("Stretch High Percentile (%)", 80.0, 100.0, 98.0, step=0.5, key="lab3_phigh")
+        with c2:
+            alpha = st.slider("Linear Gain (α)", 0.5, 2.0, 1.0, step=0.05, key="lab3_alpha")
+            beta = st.slider("Brightness Bias (β)", -50, 50, 0, step=2, key="lab3_beta")
+        with c3:
+            clahe_clip = st.slider("CLAHE Clip Limit", 0.5, 10.0, 2.5, step=0.5, key="lab3_clip")
+        with c4:
+            clahe_tile = st.select_slider("CLAHE Tile Grid Size", options=[2, 4, 8, 12, 16], value=8, key="lab3_tile")
 
     default_key = "lab3_gray" if color_mode == "Grayscale" else "lab3_color"
     img_bgr, src_label = load_bgr_image(sample_paths[default_key], uploaded_file=uploaded)
-    st.info(f"**Active Input:** {src_label} | **Mode:** `{color_mode}` | **Resolution:** `{img_bgr.shape[1]} × {img_bgr.shape[0]}`")
 
-    st.subheader("Interactive Controls")
-    c1, c2, c3, c4 = st.columns(4)
-    with c1:
-        p_low = st.slider("Stretch Low Percentile (%)", 0.0, 20.0, 2.0, step=0.5, key="lab3_plow")
-        p_high = st.slider("Stretch High Percentile (%)", 80.0, 100.0, 98.0, step=0.5, key="lab3_phigh")
-    with c2:
-        alpha = st.slider("Linear Gain (α)", 0.5, 2.0, 1.0, step=0.05, key="lab3_alpha")
-        beta = st.slider("Brightness Bias (β)", -50, 50, 0, step=2, key="lab3_beta")
-    with c3:
-        clahe_clip = st.slider("CLAHE Clip Limit", 0.5, 10.0, 2.5, step=0.5, key="lab3_clip")
-    with c4:
-        clahe_tile = st.select_slider("CLAHE Tile Grid Size", options=[2, 4, 8, 12, 16], value=8, key="lab3_tile")
+    render_telemetry_strip(
+        [
+            ("Active Input", src_label),
+            ("Mode", color_mode),
+            ("Resolution", f"{img_bgr.shape[1]} × {img_bgr.shape[0]}"),
+            ("CLAHE", f"clip={clahe_clip}, grid={clahe_tile}×{clahe_tile}"),
+        ],
+        accent=accent,
+    )
 
     res = run_lab3_pipeline(
         img_bgr=img_bgr,
@@ -201,50 +214,56 @@ def render(sample_paths: Dict[str, Path]) -> None:
         clahe_tile=clahe_tile,
     )
 
-    st.subheader("Visual Comparison (Original vs. Global Eq vs. Linear Stretch vs. CLAHE)")
-    cols = st.columns(4)
-    ordered_keys = ["Original", "Global Hist Eq", "Linear Stretch", "CLAHE"]
-    for col_ui, name in zip(cols, ordered_keys):
-        with col_ui:
-            st.image(res["displays"][name], caption=name, use_container_width=True)
+    with st.container(border=True, key="panel_lab3_visuals"):
+        render_section_label("Visual Comparison — Original vs. Global Hist Eq vs. Linear Stretch vs. CLAHE")
+        cols = st.columns(4, gap="medium")
+        for col_ui, name in zip(cols, ["Original", "Global Hist Eq", "Linear Stretch", "CLAHE"]):
+            with col_ui:
+                st.image(res["displays"][name], caption=name, width="stretch")
 
-    st.subheader("Pixel Intensity Histograms & Cumulative Distribution Functions (CDFs)")
-    fig = make_lab3_hist_figure(res)
-    st.pyplot(fig)
-    plt.close(fig)
+    with st.container(border=True, key="panel_lab3_hist"):
+        render_section_label("Pixel Intensity Histograms & Cumulative Distribution Functions (CDFs)")
+        fig = make_lab3_hist_figure(res)
+        st.pyplot(fig)
+        plt.close(fig)
 
-    st.subheader("Quantitative Contrast & Entropy Metrics")
-    st.dataframe(res["metrics_df"], use_container_width=True, hide_index=True)
+    with st.container(border=True, key="panel_lab3_metrics"):
+        render_section_label("Quantitative Contrast & Entropy Metrics")
+        st.dataframe(res["metrics_df"], width="stretch", hide_index=True)
 
-    st.subheader("Lab Observations & Required Post-Lab Questions Answered")
-    st.markdown(
-        """
-        **Observations on Detail Visibility & Noise Amplification:**
-        - **Global Histogram Equalization** expands the overall dynamic range across `[0, 255]`, making faint structures
-          immediately visible, but flattens global brightness uniformly and **amplifies background sensor noise** in smooth
-          regions where the CDF slope is very steep.
-        - **Linear Contrast Stretching** preserves relative gray-level ordering smoothly without artificial flattening, though
-          regions with non-uniform illumination remain unevenly lit.
-        - **CLAHE** achieves the sharpest local detail recovery in both shadowed and brightly lit regions while capping the
-          CDF slope via `clipLimit`, dramatically curbing noise amplification.
-
-        **Answered Lab Questions:**
-        1. **What is histogram equalization?** It is a non-linear point-processing intensity transformation that redistributes
-           pixel brightness values so the output histogram approximates a uniform distribution across the full dynamic range `[0, 255]`.
-        2. **Why do we need histogram equalization?** Captured images often suffer from poor exposure, fog, backlighting, or
-           sensor compression where pixel intensities cluster in a narrow band; equalization maximizes global contrast and
-           improves visibility for both human inspection and downstream vision algorithms.
-        3. **How does histogram equalization work mathematically?** For an 8-bit image with `N` total pixels and normalized
-           histogram `p(r_k) = n_k / N`, the discrete **Cumulative Distribution Function (CDF)** is `CDF(r_k) = Σ_{j=0}^{k} p(r_j)`.
-           Each pixel intensity `r_k` is mapped to `s_k = round((L - 1) × CDF(r_k))` where `L = 256`, turning steep histogram
-           peaks into wider intensity intervals.
-        4. **How does CLAHE work?** Contrast Limited Adaptive Histogram Equalization partitions the image into an `M × M` grid
-           of local contextual **tiles** (e.g., `8 × 8`). Before computing each tile's CDF, histogram bins exceeding `clipLimit`
-           are clipped and their excess counts are redistributed uniformly across all bins (capping contrast gain and preventing
-           noise blow-up), followed by bilinear interpolation across tile boundaries to eliminate blocking artifacts.
-        5. **Real-world applications:**
-           - **Medical Imaging (X-rays, CT, MRI):** Enhancing subtle bone fractures, lung nodules, or micro-calcifications in mammograms.
-           - **Satellite & Aerial Remote Sensing:** Revealing terrain, vegetation, and coastal structures under atmospheric haze.
-           - **Low-Light Autonomous Driving & Surveillance:** Improving night-time pedestrian and lane visibility in dashcams and thermal feeds.
-        """
+    render_qa_cards(
+        "Lab Observations & Required Post-Lab Questions Answered",
+        [
+            (
+                "What is histogram equalization?",
+                "It is a non-linear point-processing intensity transformation that redistributes pixel brightness values so the "
+                "output histogram approximates a uniform distribution across the full dynamic range <code>[0, 255]</code>.",
+            ),
+            (
+                "Why do we need histogram equalization?",
+                "Captured images often suffer from poor exposure, fog, backlighting, or sensor compression where pixel intensities "
+                "cluster in a narrow band; equalization maximizes global contrast and improves visibility for both human inspection "
+                "and downstream vision algorithms.",
+            ),
+            (
+                "How does histogram equalization work mathematically?",
+                "For an 8-bit image with <code>N</code> total pixels and normalized histogram <code>p(r_k) = n_k / N</code>, the "
+                "discrete <b>Cumulative Distribution Function (CDF)</b> is <code>CDF(r_k) = Σ_{j=0}^{k} p(r_j)</code>. Each pixel "
+                "intensity <code>r_k</code> is mapped to <code>s_k = round(255 × CDF(r_k))</code>, stretching dense peaks across wide intervals.",
+            ),
+            (
+                "How does CLAHE work?",
+                "Contrast Limited Adaptive Histogram Equalization partitions the image into an <code>M × M</code> grid of local "
+                "contextual <b>tiles</b> (e.g., <code>8 × 8</code>). Histogram bins exceeding <code>clipLimit</code> are clipped and "
+                "redistributed uniformly before local CDF mapping—capping contrast gain and preventing noise blow-up—followed by "
+                "bilinear interpolation across tile borders.",
+            ),
+            (
+                "What are real-world applications & observations on noise amplification?",
+                "<b>Applications:</b> Medical X-rays/CT/MRI (fracture and nodule visibility), satellite remote sensing (haze penetration), "
+                "and low-light autonomous driving.<br><b>Noise Observation:</b> Global equalization boosts background sensor grain in flat "
+                "regions where the CDF slope is steep, whereas CLAHE recovers sharp local details while bounding noise amplification.",
+            ),
+        ],
+        accent=accent,
     )

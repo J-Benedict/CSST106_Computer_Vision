@@ -11,6 +11,14 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
+from utils.apple_ui import (
+    LAB_BY_ID,
+    render_lab_workspace_header,
+    render_metric_tiles,
+    render_qa_cards,
+    render_section_label,
+    render_telemetry_strip,
+)
 from utils.cv_helpers import load_bgr_image
 
 
@@ -117,45 +125,51 @@ def make_lab2_figure(res: Dict[str, Any]):
 
 
 def render(sample_paths: Dict[str, Path]) -> None:
-    """Render Lab Activity 2 Streamlit UI."""
-    st.header("Lab Activity 2 (Manual Exercise 3): Edge Detection Technique")
-    st.caption("Course: CSST106 | Topic: Edge Detection Technique | Week No.: 3 – 4")
+    """Render Lab Activity 2 Apple-inspired interactive workspace UI."""
+    accent = LAB_BY_ID["lab_02"]["accent"]
+    objective_md = """
+    **Objective:** Understand and implement fundamental edge detection algorithms using Python and OpenCV —
+    specifically **Sobel** (first-order directional gradient) and **Canny** (multi-stage optimal edge detector) —
+    and compare their edge maps to prepare for segmentation, feature extraction, and object detection.
 
-    with st.expander("Objective & Procedure Overview", expanded=False):
-        st.markdown(
-            """
-            **Objective:** Understand and implement fundamental edge detection algorithms using Python and OpenCV —
-            specifically **Sobel** (first-order directional gradient) and **Canny** (multi-stage optimal edge detector) —
-            and compare their edge maps to prepare for segmentation, feature extraction, and object detection.
+    **Procedure / Algorithms:**
+    1. Load the image in grayscale (`cv2.IMREAD_GRAYSCALE` / `cv2.COLOR_BGR2GRAY`).
+    2. Apply Gaussian smoothing (`cv2.GaussianBlur`) to suppress high-frequency pixel noise prior to differentiation.
+    3. Compute horizontal (`dx=1, dy=0`) and vertical (`dx=0, dy=1`) Sobel derivatives in `cv2.CV_64F`, combine them
+       with `cv2.magnitude(sobelx, sobely)`, and normalize gradients safely to `uint8`.
+    4. Compute Canny edges (`cv2.Canny(img_blur, threshold1, threshold2)`) using Non-Maximum Suppression (NMS) and
+       dual-threshold hysteresis edge tracking.
+    """
+    render_lab_workspace_header("lab_02", objective_md)
 
-            **Procedure / Algorithms:**
-            1. Load the image in grayscale (`cv2.IMREAD_GRAYSCALE` / `cv2.COLOR_BGR2GRAY`).
-            2. Apply Gaussian smoothing (`cv2.GaussianBlur`) to suppress high-frequency pixel noise prior to differentiation.
-            3. Compute horizontal (`dx=1, dy=0`) and vertical (`dx=0, dy=1`) Sobel derivatives in `cv2.CV_64F`, combine them
-               with `cv2.magnitude(sobelx, sobely)`, and normalize gradients safely to `uint8`.
-            4. Compute Canny edges (`cv2.Canny(img_blur, threshold1, threshold2)`) using Non-Maximum Suppression (NMS) and
-               dual-threshold hysteresis edge tracking.
-            """
+    with st.expander("Input Image Source (Bundled Sample or Custom Upload)", expanded=False):
+        uploaded = st.file_uploader(
+            "Upload a custom image (optional — bundled sample pre-loaded)",
+            type=["png", "jpg", "jpeg", "bmp"],
+            key="lab2_upload",
         )
-
-    uploaded = st.file_uploader(
-        "Upload a custom image (optional — bundled sample pre-loaded)",
-        type=["png", "jpg", "jpeg", "bmp"],
-        key="lab2_upload",
-    )
     img_bgr, src_label = load_bgr_image(sample_paths["lab2_edges"], uploaded_file=uploaded)
-    st.info(f"**Active Input:** {src_label} | **Resolution:** `{img_bgr.shape[1]} × {img_bgr.shape[0]}`")
 
-    st.subheader("Interactive Controls")
-    c1, c2, c3, c4 = st.columns(4)
-    with c1:
-        blur_ksize = st.select_slider("Gaussian Blur Kernel", options=[1, 3, 5, 7, 9], value=3, key="lab2_blur_k")
-    with c2:
-        sobel_ksize = st.select_slider("Sobel Kernel Size", options=[1, 3, 5, 7], value=3, key="lab2_sobel_k")
-    with c3:
-        canny_low = st.slider("Canny Lower Threshold", 10, 250, 100, step=5, key="lab2_canny_low")
-    with c4:
-        canny_high = st.slider("Canny Upper Threshold", 20, 350, 200, step=5, key="lab2_canny_high")
+    render_telemetry_strip(
+        [
+            ("Active Input", src_label),
+            ("Resolution", f"{img_bgr.shape[1]} × {img_bgr.shape[0]}"),
+            ("Precision", "CV_64F → uint8"),
+        ],
+        accent=accent,
+    )
+
+    with st.container(border=True, key="panel_lab2_controls"):
+        render_section_label("Filter & Hysteresis Control Deck")
+        c1, c2, c3, c4 = st.columns(4, gap="medium")
+        with c1:
+            blur_ksize = st.select_slider("Gaussian Blur Kernel", options=[1, 3, 5, 7, 9], value=3, key="lab2_blur_k")
+        with c2:
+            sobel_ksize = st.select_slider("Sobel Kernel Size", options=[1, 3, 5, 7], value=3, key="lab2_sobel_k")
+        with c3:
+            canny_low = st.slider("Canny Lower Threshold", 10, 250, 100, step=5, key="lab2_canny_low")
+        with c4:
+            canny_high = st.slider("Canny Upper Threshold", 20, 350, 200, step=5, key="lab2_canny_high")
 
     if canny_high <= canny_low:
         canny_high = min(350, canny_low + 20)
@@ -170,52 +184,74 @@ def render(sample_paths: Dict[str, Path]) -> None:
         canny_high=canny_high,
     )
 
-    st.subheader("Side-by-Side Visual Outputs")
-    r1c1, r1c2, r1c3 = st.columns(3)
-    with r1c1:
-        st.image(res["gray"], caption="Original Grayscale", use_container_width=True)
-    with r1c2:
-        st.image(res["blurred"], caption=f"Gaussian Blur ({blur_ksize}×{blur_ksize})", use_container_width=True)
-    with r1c3:
-        st.image(res["sobelx_u8"], caption="Sobel X (Vertical Boundaries)", use_container_width=True)
+    tab_all, tab_dir, tab_fig = st.tabs(
+        [
+            "All Edge Maps Grid (6-Panel)",
+            "Sobel Combined vs. Canny Comparison",
+            "Combined Matplotlib Figure",
+        ]
+    )
 
-    r2c1, r2c2, r2c3 = st.columns(3)
-    with r2c1:
-        st.image(res["sobely_u8"], caption="Sobel Y (Horizontal Boundaries)", use_container_width=True)
-    with r2c2:
-        st.image(res["sobel_combined_u8"], caption="Sobel Combined Magnitude (uint8)", use_container_width=True)
-    with r2c3:
-        st.image(res["edges_canny"], caption=f"Canny Edges ({canny_low}, {canny_high})", use_container_width=True)
+    with tab_all:
+        with st.container(border=True, key="panel_lab2_grid"):
+            r1c1, r1c2, r1c3 = st.columns(3, gap="medium")
+            with r1c1:
+                st.image(res["gray"], caption="Original Grayscale", width="stretch")
+            with r1c2:
+                st.image(res["blurred"], caption=f"Gaussian Blur ({blur_ksize}×{blur_ksize})", width="stretch")
+            with r1c3:
+                st.image(res["sobelx_u8"], caption="Sobel X (Vertical Boundaries)", width="stretch")
 
-    fig = make_lab2_figure(res)
-    with st.expander("Combined Matplotlib Edge Map Comparison Plot", expanded=False):
-        st.pyplot(fig)
-    plt.close(fig)
+            r2c1, r2c2, r2c3 = st.columns(3, gap="medium")
+            with r2c1:
+                st.image(res["sobely_u8"], caption="Sobel Y (Horizontal Boundaries)", width="stretch")
+            with r2c2:
+                st.image(res["sobel_combined_u8"], caption="Sobel Combined Magnitude (uint8)", width="stretch")
+            with r2c3:
+                st.image(res["edges_canny"], caption=f"Canny Edges ({canny_low}, {canny_high})", width="stretch")
 
-    st.subheader("Quantitative Edge Detection Metrics")
-    m1, m2, m3, m4 = st.columns(4)
-    m1.metric("Peak Sobel Magnitude", f"{res['sobel_mag_max']:.1f}")
-    m2.metric("Mean Sobel Gradient", f"{res['sobel_mag_mean']:.2f}")
-    m3.metric("Canny Edge Pixels", f"{res['canny_count']:,}")
-    m4.metric("Canny Edge Density", f"{100.0 * res['canny_count'] / res['total_pixels']:.2f}%")
-    st.dataframe(res["metrics_df"], use_container_width=True, hide_index=True)
+    with tab_dir:
+        with st.container(border=True, key="panel_lab2_comp"):
+            d1, d2, d3 = st.columns(3, gap="medium")
+            with d1:
+                st.image(res["gray"], caption="Original Grayscale", width="stretch")
+            with d2:
+                st.image(res["sobel_combined_u8"], caption="Sobel Magnitude (Thick Graded Edges)", width="stretch")
+            with d3:
+                st.image(res["edges_canny"], caption="Canny (1-Pixel NMS + Hysteresis)", width="stretch")
 
-    st.subheader("Post-Lab Question & Comparative Analysis")
-    st.markdown(
-        """
-        **Question:** *Explain the differences between the edge maps produced by Sobel and Canny edge detection.*
+    with tab_fig:
+        with st.container(border=True, key="panel_lab2_fig"):
+            fig = make_lab2_figure(res)
+            st.pyplot(fig)
+            plt.close(fig)
 
-        - **Gradient Magnitude vs. Binary Edge Map:** The **Sobel operator** computes continuous first-order spatial derivatives
-          (`Gx`, `Gy`) and combines them as `G = sqrt(Gx² + Gy²)`. Its output is a grayscale **gradient-strength map** where
-          pixel brightness encodes edge intensity, producing thick, graded edge ridges that remain sensitive to residual noise
-          and require manual thresholding to binarize.
-        - **Non-Maximum Suppression (NMS) & Thin Edges:** **Canny** goes beyond raw gradient computation by applying
-          **Non-Maximum Suppression** along the quantized gradient direction, preserving only local maxima so edges are
-          thinned cleanly to **1-pixel-wide contours**.
-        - **Hysteresis Thresholding & Noise Robustness:** Canny applies two thresholds (`threshold1` low, `threshold2` high).
-          Pixels above `threshold2` are definite strong edges, pixels below `threshold1` are discarded, and intermediate pixels
-          are retained *only* if 8-connected to a strong edge. This eliminates isolated speckle noise while maintaining continuous,
-          unbroken object boundaries — making Canny ideal for contour tracing and structural segmentation, whereas Sobel is
-          preferable when directional gradient magnitude or edge orientation weights are needed.
-        """
+    render_metric_tiles(
+        [
+            ("Peak Sobel Magnitude", f"{res['sobel_mag_max']:.1f}", f"Kernel ksize={sobel_ksize}"),
+            ("Mean Sobel Gradient", f"{res['sobel_mag_mean']:.2f}", f"Latency {res['sobel_ms']:.2f} ms"),
+            ("Canny Edge Pixels", f"{res['canny_count']:,}", f"Thresholds ({canny_low}, {canny_high})"),
+            ("Canny Edge Density", f"{100.0 * res['canny_count'] / res['total_pixels']:.2f}%", f"Latency {res['canny_ms']:.2f} ms"),
+        ],
+        accent=accent,
+    )
+
+    with st.container(border=True, key="panel_lab2_table"):
+        render_section_label("Quantitative Edge Detection Benchmark")
+        st.dataframe(res["metrics_df"], width="stretch", hide_index=True)
+
+    render_qa_cards(
+        "Post-Lab Question & Comparative Analysis",
+        [
+            (
+                "Explain the differences between the edge maps produced by Sobel and Canny edge detection.",
+                "<b>Gradient Magnitude vs. Binary Edge Map:</b> The <b>Sobel operator</b> computes continuous first-order spatial "
+                "derivatives (<code>Gx</code>, <code>Gy</code>) and combines them as <code>G = √(Gx² + Gy²)</code>. Its output is a "
+                "grayscale <b>gradient-strength map</b> producing thick, graded ridges sensitive to texture noise.<br><br>"
+                "<b>Non-Maximum Suppression &amp; Hysteresis:</b> <b>Canny</b> applies <b>Non-Maximum Suppression (NMS)</b> along the "
+                "quantized gradient orientation to thin edges cleanly to <b>1-pixel-wide contours</b>, followed by dual-threshold "
+                "hysteresis (<code>threshold1</code>, <code>threshold2</code>) to discard isolated noise while keeping unbroken boundaries.",
+            ),
+        ],
+        accent=accent,
     )

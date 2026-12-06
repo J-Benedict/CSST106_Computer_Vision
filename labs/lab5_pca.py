@@ -14,6 +14,15 @@ from sklearn.model_selection import train_test_split
 from sklearn.svm import SVC
 import streamlit as st
 
+from utils.apple_ui import (
+    LAB_BY_ID,
+    render_lab_workspace_header,
+    render_metric_tiles,
+    render_qa_cards,
+    render_section_label,
+    render_telemetry_strip,
+)
+
 
 @st.cache_data(show_spinner="Loading LFW Facial Dataset...")
 def load_lfw_dataset(cache_path_str: str) -> Dict[str, Any]:
@@ -255,33 +264,30 @@ def make_failures_figure(res: Dict[str, Any], max_show: int = 8):
 
 
 def render(sample_paths: Dict[str, Path]) -> None:
-    """Render Lab Activity 5 Streamlit UI."""
-    st.header("Lab Activity 5: Facial Recognition using PCA (Eigenfaces) & SVM")
-    st.caption("Course: CSST106 | Topic: Dimensionality Reduction & Feature Extraction (PCA) | Week No.: 7 – 8")
+    """Render Lab Activity 5 Apple-inspired interactive workspace UI."""
+    accent = LAB_BY_ID["lab_05"]["accent"]
+    objective_md = """
+    **Learning Objectives:** Load and flatten high-dimensional facial image data (`h × w`), extract principal
+    variance components (**Eigenfaces**) via randomized PCA strictly fitted on training data, quantify the
+    trade-off between dimensionality and cumulative explained variance (`≥ 90%`), and classify identities using an RBF SVM.
 
-    with st.expander("Objective & Laboratory Tasks Overview", expanded=False):
-        st.markdown(
-            """
-            **Learning Objectives:** Load and flatten high-dimensional facial image data (`h × w`), extract principal
-            variance components (**Eigenfaces**) via randomized PCA strictly fitted on training data, quantify the
-            trade-off between dimensionality and cumulative explained variance (`≥ 90%`), and classify identities using an RBF SVM.
+    **Tasks Implemented:**
+    - **Task 1:** Load LFW (`min_faces_per_person=70, resize=0.4`) and split 80% Train / 20% Test (`random_state=42`).
+    - **Task 2:** Fit `PCA(n_components=150, svd_solver='randomized', whiten=True)` on `X_train` and project train/test sets.
+    - **Task 3:** Reshape `pca.components_` to `(n_components, h, w)` and render First 12 + First 3 vs. Last 3 Eigenfaces.
+    - **Task 4:** Train `SVC(kernel='rbf', class_weight='balanced')` and evaluate Classification Report & Confusion Matrix.
+    """
+    render_lab_workspace_header("lab_05", objective_md)
 
-            **Tasks Implemented:**
-            - **Task 1:** Load LFW (`min_faces_per_person=70, resize=0.4`) and split 80% Train / 20% Test (`random_state=42`).
-            - **Task 2:** Fit `PCA(n_components=150, svd_solver='randomized', whiten=True)` on `X_train` and project train/test sets.
-            - **Task 3:** Reshape `pca.components_` to `(n_components, h, w)` and render First 12 + First 3 vs. Last 3 Eigenfaces.
-            - **Task 4:** Train `SVC(kernel='rbf', class_weight='balanced')` and evaluate Classification Report & Confusion Matrix.
-            """
-        )
-
-    st.subheader("Interactive Controls")
-    c1, c2, c3 = st.columns(3)
-    with c1:
-        n_components = st.slider("Number of PCA Components", 20, 250, 150, step=10, key="lab5_k")
-    with c2:
-        whiten = st.checkbox("Enable PCA Whitening (whiten=True)", value=True, key="lab5_whiten")
-    with c3:
-        test_size = st.slider("Test Split Fraction", 0.10, 0.40, 0.20, step=0.05, key="lab5_split")
+    with st.container(border=True, key="panel_lab5_controls"):
+        render_section_label("PCA Dimensionality & SVM Control Deck")
+        c1, c2, c3 = st.columns(3, gap="medium")
+        with c1:
+            n_components = st.slider("Number of PCA Components", 20, 250, 150, step=10, key="lab5_k")
+        with c2:
+            whiten = st.checkbox("Enable PCA Whitening (whiten=True)", value=True, key="lab5_whiten")
+        with c3:
+            test_size = st.slider("Test Split Fraction", 0.10, 0.40, 0.20, step=0.05, key="lab5_split")
 
     res = run_lab5_pipeline(
         cache_path_str=str(sample_paths["lab5_lfw"]),
@@ -293,135 +299,137 @@ def render(sample_paths: Dict[str, Path]) -> None:
     if ds["is_synthetic"]:
         st.warning("Using deterministic offline synthetic facial dataset fallback (same shape & class structure as LFW).")
 
-    # Task 1 Metrics
-    st.subheader("Task 1: Dataset Dimensions & Split Summary")
-    m1, m2, m3, m4, m5 = st.columns(5)
-    m1.metric("Total Samples", f"{ds['n_samples']:,}")
-    m2.metric("Image Shape", f"{ds['h']} × {ds['w']}")
-    m3.metric("Raw Features", f"{ds['n_features']:,}")
-    m4.metric("Classes (People)", f"{ds['n_classes']}")
-    m5.metric("PCA Components", f"{res['eff_components']}")
-
-    st.write(
-        f"**Train Shape:** `{res['X_train_shape']}` | **Test Shape:** `{res['X_test_shape']}` | "
-        f"**PCA Fit/Transform Time:** `{res['pca_time']:.3f}s` | **SVM Fit Time:** `{res['svm_time']:.3f}s`"
+    render_telemetry_strip(
+        [
+            ("Train / Test Split", f"{res['X_train_shape'][0]} / {res['X_test_shape'][0]}"),
+            ("Image Grid", f"{ds['h']} × {ds['w']} ({ds['n_features']} dims)"),
+            ("PCA Time", f"{res['pca_time']:.3f}s"),
+            ("SVM Time", f"{res['svm_time']:.3f}s"),
+        ],
+        accent=accent,
     )
 
-    # Task 3 Visualizations
-    st.subheader("Task 3: Eigenfaces Gallery & First 3 vs. Last 3 Comparison")
-    g_c1, g_c2 = st.columns([1.25, 1.0])
-    with g_c1:
-        fig_gal = make_eigenfaces_gallery_figure(res["eigenfaces"], ds["h"], ds["w"])
-        st.pyplot(fig_gal)
-        plt.close(fig_gal)
-    with g_c2:
-        fig_fl = make_first_vs_last_figure(res["eigenfaces"])
-        st.pyplot(fig_fl)
-        plt.close(fig_fl)
-
-    # Task 4 Classification Report & Confusion Matrix
-    st.subheader("Task 4: RBF SVM Classification Performance")
-    s1, s2, s3 = st.columns(3)
-    s1.metric("Test Accuracy", f"{res['accuracy'] * 100:.2f}%")
-    s2.metric("Total Variance Retained", f"{res['total_var_retained'] * 100:.2f}%")
-    s3.metric("Misclassified Test Faces", f"{len(res['misclassified_idx'])} / {len(res['y_test'])}")
-
-    rep_c1, rep_c2 = st.columns([1.15, 1.0])
-    with rep_c1:
-        rep_df = pd.DataFrame(res["report_dict"]).T.round(3)
-        st.dataframe(rep_df, use_container_width=True)
-    with rep_c2:
-        fig_cm = make_confusion_matrix_figure(res["confusion_matrix"], ds["target_names"])
-        st.pyplot(fig_cm)
-        plt.close(fig_cm)
-
-    # Post-Lab Deliverables Q1–Q4
-    st.subheader("Post-Lab Analysis Deliverables (Q1 – Q4)")
-    q1_c1, q1_c2 = st.columns([1.2, 1.0])
-    with q1_c1:
-        fig_var = make_variance_figure(res)
-        st.pyplot(fig_var)
-        plt.close(fig_var)
-    with q1_c2:
-        k90_msg = (
-            f"**{res['k_90']} components** are required to retain **≥ 90%** of total dataset variance."
-            if res["reached_90"]
-            else f"Current `n_components={res['eff_components']}` retains **{res['total_var_retained']*100:.2f}%** variance (< 90%); increase slider to find exact `k_90`."
-        )
-        st.markdown(
-            f"""
-            #### Q1. Dimensionality vs. Variance
-            {k90_msg}
-            Reducing raw pixels from **{ds['n_features']}** dimensions down to **{res['eff_components']}** principal
-            components compresses the representation by **{(1.0 - res['eff_components'] / ds['n_features']) * 100:.1f}%**
-            while retaining **{res['total_var_retained'] * 100:.2f}%** of facial variance.
-
-            #### Q2. Visual Interpretation (First 3 vs. Last 3 Eigenfaces)
-            - **First 3 Eigenfaces (0, 1, 2):** Capture the highest-variance **global facial structure** — left-to-right
-              directional lighting gradients, overall facial oval/jawline silhouette, hairline shading, and primary eye-socket/nose-bridge symmetry.
-            - **Last 3 Eigenfaces ({res['eff_components']-3}, {res['eff_components']-2}, {res['eff_components']-1}):** Capture
-              tiny residual eigenvalues consisting primarily of **high-frequency spatial noise**, background texture clutter,
-              and pixel-level alignment artifacts rather than identity-defining anatomy.
-            """
-        )
-
-    st.markdown(
-        """
-        #### Q3. The Importance of Whitening (`whiten=True`)
-        Mathematically, standard PCA produces uncorrelated projections `z_i = u_i^T (x - μ)` whose variances equal their
-        corresponding eigenvalues `λ_i` (`Var(z_i) = λ_i`). Setting `whiten=True` divides each projection by the square root
-        of its eigenvalue: `z_white,i = z_i / √λ_i`, transforming the feature covariance matrix into the **identity matrix**
-        (`Cov(z_white) = I`, unit variance across every component). Because an **RBF SVM** computes isotropic Euclidean distances
-        `K(a, b) = exp(-γ ||a - b||²)`, unwhitened projections allow the top 1–3 components (often dominated by lighting variations)
-        with massive `λ_i` values to overwhelm subtle identity-carrying components (`z_10..z_80`). Whitening equalizes feature
-        scales so all discriminative Eigenfaces contribute proportionally to the decision boundary.
-        """
+    k90_badge = f"k90 = {res['k_90']}" if res["reached_90"] else "Below 90%"
+    render_metric_tiles(
+        [
+            ("RBF SVM Accuracy", f"{res['accuracy'] * 100:.2f}%", f"{ds['n_classes']} Face Classes"),
+            ("Variance Retained", f"{res['total_var_retained'] * 100:.2f}%", f"{res['eff_components']} Components ({k90_badge})"),
+            ("Compression Ratio", f"{(1.0 - res['eff_components'] / ds['n_features']) * 100:.1f}%", f"{ds['n_features']} → {res['eff_components']} dims"),
+            ("Misclassified Faces", f"{len(res['misclassified_idx'])} / {len(res['y_test'])}", "Programmatic Failure Check"),
+        ],
+        accent=accent,
     )
 
-    st.markdown("#### Q4. Programmatic Failure Analysis")
-    fail_c1, fail_c2 = st.columns([1.3, 1.0])
-    with fail_c1:
-        fig_fail = make_failures_figure(res)
-        st.pyplot(fig_fail)
-        plt.close(fig_fail)
-    with fail_c2:
-        st.markdown(
-            """
-            **Computer-Vision Hypotheses for Eigenface Misclassifications:**
-            1. **Illumination & Shadow Casts:** PCA is linear and pixel-aligned; harsh directional sunlight or shadows shift raw
-               pixel intensities along the top illumination eigenmodes, pulling a test face closer to another person under similar lighting.
-            2. **Out-of-Plane Pose & Head Rotation:** Eigenfaces assume aligned frontal landmarks (eyes/nose/mouth at fixed `(x, y)` pixels).
-               Yaw/pitch head turns misalign facial landmarks relative to the training templates.
-            3. **Occlusions, Eyeglasses & Expressions:** Sunglasses, microphones, strong smiles, or frowns alter local pixel neighborhoods,
-               distorting linear projection weights.
-            4. **Class Imbalance:** In LFW (`min_faces_per_person=70`), dominant classes like George W. Bush (~530 images) exert
-               stronger density near ambiguous boundary regions even with `class_weight='balanced'`.
-            """
-        )
+    tab_eig, tab_svm, tab_var, tab_fail = st.tabs(
+        [
+            "Eigenfaces Gallery (Task 3)",
+            "RBF SVM & Confusion Matrix (Task 4)",
+            "Cumulative Variance Curve (Q1–Q3)",
+            "Programmatic Failure Analysis (Q4)",
+        ]
+    )
 
-    with st.expander("Follow-up Questions (1 – 5) Complete Answers", expanded=True):
-        st.markdown(
-            """
-            1. **Why is dimensionality reduction important in computer vision?**
-               Raw images contain thousands to millions of strongly correlated pixels (`1850` here, or `307,200` for 640×480 grayscale).
-               Dimensionality reduction mitigates the **curse of dimensionality**, removes redundant pixel correlations and sensor noise,
-               dramatically speeds up training/inference, reduces memory storage, and lowers overfitting risk when labeled samples are limited.
-            2. **What is the difference between the first principal component and the second principal component?**
-               The **first principal component (PC1)** is the unit-length eigenvector of the covariance matrix pointing along the
-               direction of **maximum total variance** in the centered dataset (typically overall lighting/skin-tone brightness).
-               The **second principal component (PC2)** is constrained to be **strictly orthogonal** (`u_1^T u_2 = 0`) to PC1 while
-               capturing the largest *remaining* variance (commonly left-vs-right directional shading or face width/contour).
-            3. **If PCA reduces an image from 1,000 features to 100 components, what information might be lost?**
-               The discarded 900 trailing components contain **fine-grained high-frequency spatial details** — sharp edges, subtle skin
-               textures, eyelashes, faint wrinkles, small expression nuances, and sensor/background noise — causing reconstructed faces
-               to appear slightly smoothed.
-            4. **How can PCA be applied to face recognition?**
-               Training portraits are flattened, mean-centered, and projected via PCA into a compact `k`-dimensional **"face space"** spanned
-               by the top `k` Eigenfaces (`z = W^T (x - μ)`). New query faces are projected onto the exact same Eigenface basis, and
-               identities are recognized by matching or classifying the `k`-element weight vector using nearest-neighbor distance or an SVM.
-            5. **Why should image features generally be centered before applying PCA?**
-               PCA seeks orthogonal axes of maximum variance **passing through the origin**. If data is not zero-centered by subtracting
-               the mean face (`x - μ`), the first principal component gets pulled toward the **sample mean vector** (`μ`) rather than
-               capturing genuine inter-person structural variance around the average face.
-            """
-        )
+    with tab_eig:
+        with st.container(border=True, key="panel_lab5_eig"):
+            g_c1, g_c2 = st.columns([1.25, 1.0], gap="medium")
+            with g_c1:
+                fig_gal = make_eigenfaces_gallery_figure(res["eigenfaces"], ds["h"], ds["w"])
+                st.pyplot(fig_gal)
+                plt.close(fig_gal)
+            with g_c2:
+                fig_fl = make_first_vs_last_figure(res["eigenfaces"])
+                st.pyplot(fig_fl)
+                plt.close(fig_fl)
+
+    with tab_svm:
+        with st.container(border=True, key="panel_lab5_svm"):
+            rep_c1, rep_c2 = st.columns([1.15, 1.0], gap="medium")
+            with rep_c1:
+                render_section_label("Classification Report")
+                rep_df = pd.DataFrame(res["report_dict"]).T.round(3)
+                st.dataframe(rep_df, width="stretch")
+            with rep_c2:
+                fig_cm = make_confusion_matrix_figure(res["confusion_matrix"], ds["target_names"])
+                st.pyplot(fig_cm)
+                plt.close(fig_cm)
+
+    with tab_var:
+        with st.container(border=True, key="panel_lab5_var"):
+            q1_c1, q1_c2 = st.columns([1.25, 1.0], gap="medium")
+            with q1_c1:
+                fig_var = make_variance_figure(res)
+                st.pyplot(fig_var)
+                plt.close(fig_var)
+            with q1_c2:
+                k90_msg = (
+                    f"**{res['k_90']} components** are required to retain **≥ 90%** of total dataset variance."
+                    if res["reached_90"]
+                    else f"Current `n_components={res['eff_components']}` retains **{res['total_var_retained']*100:.2f}%** variance (< 90%); increase slider to find exact `k_90`."
+                )
+                st.markdown(
+                    f"""
+                    #### Q1. Dimensionality vs. Variance
+                    {k90_msg}
+                    Compressing **{ds['n_features']}** pixels down to **{res['eff_components']}** components reduces dimensionality
+                    by **{(1.0 - res['eff_components'] / ds['n_features']) * 100:.1f}%**.
+
+                    #### Q2. First 3 vs. Last 3 Eigenfaces
+                    - **First 3 (0, 1, 2):** Global lighting gradients, jawline/oval contour, and eye/nose symmetry.
+                    - **Last 3 ({res['eff_components']-3}–{res['eff_components']-1}):** High-frequency spatial noise & alignment artifacts.
+
+                    #### Q3. Importance of Whitening (`whiten=True`)
+                    Divides each projection by `√λ_i` so `Cov(z_white) = I` (unit variance), preventing top illumination eigenmodes
+                    from dominating the isotropic RBF SVM kernel `exp(-γ ||a - b||²)`.
+                    """
+                )
+
+    with tab_fail:
+        with st.container(border=True, key="panel_lab5_fail"):
+            fail_c1, fail_c2 = st.columns([1.3, 1.0], gap="medium")
+            with fail_c1:
+                fig_fail = make_failures_figure(res)
+                st.pyplot(fig_fail)
+                plt.close(fig_fail)
+            with fail_c2:
+                st.markdown(
+                    """
+                    **Computer-Vision Hypotheses for Eigenface Misclassifications:**
+                    1. **Illumination & Shadow Casts:** Harsh directional lighting shifts raw intensities along the top illumination eigenmodes.
+                    2. **Out-of-Plane Pose & Head Rotation:** Yaw/pitch turns misalign facial landmarks relative to frontal templates.
+                    3. **Occlusions, Eyeglasses & Expressions:** Sunglasses, microphones, and strong expressions alter local pixel neighborhoods.
+                    4. **Class Imbalance:** Dominant classes (e.g., George W. Bush with ~530 samples) exert stronger boundary density.
+                    """
+                )
+
+    render_qa_cards(
+        "Follow-Up Questions (1 – 5) Complete Answers",
+        [
+            (
+                "Why is dimensionality reduction important in computer vision?",
+                "Raw images contain thousands to millions of strongly correlated pixels (<code>1850</code> here). Dimensionality reduction "
+                "mitigates the curse of dimensionality, removes redundant correlations and noise, speeds up training/inference, "
+                "and lowers overfitting risk.",
+            ),
+            (
+                "What is the difference between the first principal component and the second principal component?",
+                "<b>PC1</b> points along the direction of <b>maximum total variance</b> in the centered dataset (ambient brightness/lighting). "
+                "<b>PC2</b> is <b>strictly orthogonal</b> to PC1 while capturing the largest remaining variance (directional shading or face contour).",
+            ),
+            (
+                "If PCA reduces an image from 1,000 features to 100 components, what information might be lost?",
+                "The discarded 900 trailing components contain <b>high-frequency spatial details</b> — sharp edges, skin textures, "
+                "eyelashes, faint wrinkles, expression nuances, and sensor noise — yielding slightly smoothed reconstructions.",
+            ),
+            (
+                "How can PCA be applied to face recognition?",
+                "Training portraits are flattened, mean-centered, and projected onto the top <code>k</code> Eigenfaces "
+                "(<code>z = W^T (x - μ)</code>). Query faces are projected onto the exact same basis and classified via SVM or nearest-neighbor distance.",
+            ),
+            (
+                "Why should image features generally be centered before applying PCA?",
+                "PCA solves for orthogonal axes passing through the origin. Without zero-centering (<code>x - μ</code>), PC1 gets pulled "
+                "toward the <b>sample mean vector</b> rather than capturing genuine inter-person variance.",
+            ),
+        ],
+        accent=accent,
+    )

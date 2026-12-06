@@ -10,6 +10,14 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
+from utils.apple_ui import (
+    LAB_BY_ID,
+    render_lab_workspace_header,
+    render_metric_tiles,
+    render_qa_cards,
+    render_section_label,
+    render_telemetry_strip,
+)
 from utils.cv_helpers import bgr_to_rgb, load_bgr_image
 
 
@@ -353,43 +361,41 @@ def run_lab4_pipeline(
 
 
 def render(sample_paths: Dict[str, Path]) -> None:
-    """Render Lab Activity 4 Streamlit UI."""
-    st.header("Lab Activity 4: SURF, SIFT, and ORB Feature Detection & Matching")
-    st.caption("Course: CSST106 | Topic: SURF Feature Detection in Python using OpenCV | Week No.: 6")
+    """Render Lab Activity 4 Apple-inspired interactive workspace UI."""
+    accent = LAB_BY_ID["lab_04"]["accent"]
+    objective_md = """
+    **Objective:** Understand and implement **SURF** (Speeded-Up Robust Features) keypoint detection and
+    descriptor extraction in OpenCV, visualize scale/orientation rich keypoints, perform cross-image
+    feature matching, explore **U-SURF** (Upright SURF), and benchmark against **SIFT** and **ORB**.
 
-    with st.expander("Objective & Procedure Overview", expanded=False):
-        st.markdown(
-            """
-            **Objective:** Understand and implement **SURF** (Speeded-Up Robust Features) keypoint detection and
-            descriptor extraction in OpenCV, visualize scale/orientation rich keypoints, perform cross-image
-            feature matching, explore **U-SURF** (Upright SURF), and benchmark against **SIFT** and **ORB**.
+    **Procedure / Algorithms:**
+    1. Load reference object and rotated/scaled target scene in grayscale.
+    2. Instantiate SURF safely (`cv2.xfeatures2d.SURF_create` with automatic DoH + 64-D Haar Wavelet fallback
+       for non-free PyPI builds) with configurable **Hessian Threshold** and **U-SURF** toggle.
+    3. Draw scale/orientation keypoints via `cv2.DRAW_MATCHES_FLAGS_DRAW_RICH_KEYPOINTS`.
+    4. Match descriptors via `BFMatcher` + Lowe's Ratio Test (`cv2.drawMatches`) and benchmark against `cv2.SIFT_create()` and `cv2.ORB_create()`.
+    """
+    render_lab_workspace_header("lab_04", objective_md)
 
-            **Procedure / Algorithms:**
-            1. Load reference object and rotated/scaled target scene in grayscale.
-            2. Instantiate SURF safely (`cv2.xfeatures2d.SURF_create` with automatic DoH + 64-D Haar Wavelet fallback
-               for non-free PyPI builds) with configurable **Hessian Threshold** and **U-SURF** toggle.
-            3. Draw scale/orientation keypoints via `cv2.DRAW_MATCHES_FLAGS_DRAW_RICH_KEYPOINTS`.
-            4. Match descriptors via `BFMatcher` + Lowe's Ratio Test (`cv2.drawMatches`) and benchmark against `cv2.SIFT_create()` and `cv2.ORB_create()`.
-            """
-        )
-
-    col_u1, col_u2 = st.columns(2)
-    with col_u1:
-        up1 = st.file_uploader("Upload Reference Object Image (optional)", type=["png", "jpg", "jpeg"], key="lab4_up1")
-    with col_u2:
-        up2 = st.file_uploader("Upload Target Scene Image (optional)", type=["png", "jpg", "jpeg"], key="lab4_up2")
+    with st.expander("Input Images (Reference Object & Target Scene)", expanded=False):
+        col_u1, col_u2 = st.columns(2, gap="medium")
+        with col_u1:
+            up1 = st.file_uploader("Upload Reference Object Image (optional)", type=["png", "jpg", "jpeg"], key="lab4_up1")
+        with col_u2:
+            up2 = st.file_uploader("Upload Target Scene Image (optional)", type=["png", "jpg", "jpeg"], key="lab4_up2")
 
     img1_bgr, src1 = load_bgr_image(sample_paths["lab4_ref"], uploaded_file=up1)
     img2_bgr, src2 = load_bgr_image(sample_paths["lab4_scene"], uploaded_file=up2)
 
-    st.subheader("Interactive Controls")
-    c1, c2, c3 = st.columns(3)
-    with c1:
-        hessian_thresh = st.slider("SURF Hessian Threshold", 50, 2000, 400, step=50, key="lab4_hessian")
-    with c2:
-        upright_mode = st.checkbox("Enable U-SURF Mode (Upright, No Rotation Invariance)", value=False, key="lab4_upright")
-    with c3:
-        ratio_thresh = st.slider("Lowe's Ratio Test Threshold", 0.50, 0.95, 0.75, step=0.05, key="lab4_ratio")
+    with st.container(border=True, key="panel_lab4_controls"):
+        render_section_label("Detector & Matcher Control Deck")
+        c1, c2, c3 = st.columns(3, gap="medium")
+        with c1:
+            hessian_thresh = st.slider("SURF Hessian Threshold", 50, 2000, 400, step=50, key="lab4_hessian")
+        with c2:
+            upright_mode = st.checkbox("Enable U-SURF Mode (Upright, No Rotation Invariance)", value=False, key="lab4_upright")
+        with c3:
+            ratio_thresh = st.slider("Lowe's Ratio Test Threshold", 0.50, 0.95, 0.75, step=0.05, key="lab4_ratio")
 
     res = run_lab4_pipeline(
         img1_bgr=img1_bgr,
@@ -399,70 +405,107 @@ def render(sample_paths: Dict[str, Path]) -> None:
         ratio_thresh=ratio_thresh,
     )
 
-    st.info(
-        f"**Active SURF Engine:** `{res['surf_backend']}` | "
-        f"**Inputs:** `{src1}` vs. `{src2}`"
+    render_telemetry_strip(
+        [
+            ("SURF Engine", res["surf_backend"].split("(")[0].strip()),
+            ("Reference", src1),
+            ("Target Scene", src2),
+            ("Mode", "U-SURF (Upright)" if upright_mode else "Standard SURF (Rotation-Invariant)"),
+        ],
+        accent=accent,
     )
 
-    st.subheader("Rich Keypoint Visualization (`DRAW_RICH_KEYPOINTS`)")
-    k_c1, k_c2 = st.columns(2)
-    with k_c1:
-        st.image(
-            res["surf_kp_img1_rgb"],
-            caption=f"Reference Object Keypoints ({res['surf_kp1_count']} detected)",
-            use_container_width=True,
-        )
-    with k_c2:
-        st.image(
-            res["surf_kp_img2_rgb"],
-            caption=f"Target Scene Keypoints ({res['surf_kp2_count']} detected)",
-            use_container_width=True,
-        )
+    render_metric_tiles(
+        [
+            ("SURF Keypoints (Ref)", f"{res['surf_kp1_count']:,}", f"Threshold = {hessian_thresh}"),
+            ("SURF Keypoints (Scene)", f"{res['surf_kp2_count']:,}", "Rich Scale & Angle"),
+            ("SURF Good Matches", f"{res['surf_matches_count']:,}", f"Lowe Ratio ≤ {ratio_thresh}"),
+            ("SIFT / ORB Matches", f"{res['sift_matches_count']} / {res['orb_matches_count']}", "Benchmark Comparison"),
+        ],
+        accent=accent,
+    )
 
-    st.subheader("Feature Matching & Benchmark Comparison (SURF vs. SIFT vs. ORB)")
-    tab_surf, tab_sift, tab_orb = st.tabs(["SURF Matches", "SIFT Matches", "ORB Matches"])
+    tab_kp, tab_surf, tab_sift, tab_orb, tab_bench = st.tabs(
+        [
+            "Rich Keypoints",
+            "SURF Matches",
+            "SIFT Matches",
+            "ORB Matches",
+            "Benchmark Summary Table",
+        ]
+    )
+
+    with tab_kp:
+        with st.container(border=True, key="panel_lab4_kp"):
+            k_c1, k_c2 = st.columns(2, gap="medium")
+            with k_c1:
+                st.image(
+                    res["surf_kp_img1_rgb"],
+                    caption=f"Reference Object Keypoints ({res['surf_kp1_count']} detected)",
+                    width="stretch",
+                )
+            with k_c2:
+                st.image(
+                    res["surf_kp_img2_rgb"],
+                    caption=f"Target Scene Keypoints ({res['surf_kp2_count']} detected)",
+                    width="stretch",
+                )
+
     with tab_surf:
-        st.image(
-            res["surf_matches_rgb"],
-            caption=f"SURF Matching ({res['surf_matches_count']} Lowe ratio matches, top 40 shown)",
-            use_container_width=True,
-        )
+        with st.container(border=True, key="panel_lab4_msurf"):
+            st.image(
+                res["surf_matches_rgb"],
+                caption=f"SURF Matching ({res['surf_matches_count']} Lowe ratio matches, top 40 shown)",
+                width="stretch",
+            )
+
     with tab_sift:
-        st.image(
-            res["sift_matches_rgb"],
-            caption=f"SIFT Matching ({res['sift_matches_count']} Lowe ratio matches, top 40 shown)",
-            use_container_width=True,
-        )
+        with st.container(border=True, key="panel_lab4_msift"):
+            st.image(
+                res["sift_matches_rgb"],
+                caption=f"SIFT Matching ({res['sift_matches_count']} Lowe ratio matches, top 40 shown)",
+                width="stretch",
+            )
+
     with tab_orb:
-        st.image(
-            res["orb_matches_rgb"],
-            caption=f"ORB Matching ({res['orb_matches_count']} Lowe ratio matches, top 40 shown)",
-            use_container_width=True,
-        )
+        with st.container(border=True, key="panel_lab4_morb"):
+            st.image(
+                res["orb_matches_rgb"],
+                caption=f"ORB Matching ({res['orb_matches_count']} Lowe ratio matches, top 40 shown)",
+                width="stretch",
+            )
 
-    st.dataframe(res["benchmark_df"], use_container_width=True, hide_index=True)
+    with tab_bench:
+        with st.container(border=True, key="panel_lab4_bench"):
+            render_section_label("SURF vs. U-SURF vs. SIFT vs. ORB Performance")
+            st.dataframe(res["benchmark_df"], width="stretch", hide_index=True)
 
-    st.subheader("Required Post-Lab Questions Answered")
-    st.markdown(
-        """
-        1. **What effect does changing the Hessian threshold have on the number of detected keypoints?**
-           Raising `hessianThreshold` acts as a strict minimum-response filter on the Determinant of the Hessian matrix:
-           **higher thresholds sharply reduce the number of detected keypoints**, retaining only the strongest, most salient
-           blob corners while rejecting weak texture variations. Conversely, lowering the threshold produces many more keypoints,
-           increasing sensitivity to fine details but also admitting background clutter and noise.
-        2. **What are the descriptors in SURF used for, and why are they important?**
-           A SURF descriptor is a compact **64-element floating-point vector** (computed from Haar wavelet responses `dx`, `dy`,
-           `|dx|`, `|dy|` summed over a `4 × 4` oriented grid around each keypoint) that encodes the local intensity distribution.
-           Descriptors make keypoints **uniquely identifiable and invariant to scale, rotation (unless using U-SURF), and linear
-           illumination changes**, enabling reliable cross-image matching, homography estimation, panorama stitching, and object tracking.
-        3. **How does SURF compare to SIFT and ORB in feature detection and speed?**
-           - **SIFT (128-D float):** Highest sub-pixel accuracy and unmatched scale/rotation invariance using Difference-of-Gaussians (DoG),
-             but computationally slowest due to Gaussian pyramid convolutions and 128-D floating-point descriptors.
-           - **SURF (64-D float):** Designed as a faster alternative to SIFT by approximating Laplacian/Hessian convolutions with box
-             filters on integral images and smaller 64-D Haar descriptors; slightly less accurate under extreme viewpoint shifts than SIFT
-             but significantly faster (patented for commercial use).
-           - **ORB (256-bit binary):** Built from FAST corner detection and rotated BRIEF binary descriptors; **orders of magnitude faster**
-             using Hamming distance (`XOR + popcount`), patent-free, and ideal for real-time mobile/embedded SLAM, though less invariant
-             across large scale changes than SIFT or SURF.
-        """
+    render_qa_cards(
+        "Required Post-Lab Questions Answered",
+        [
+            (
+                "What effect does changing the Hessian threshold have on the number of detected keypoints?",
+                "Raising <code>hessianThreshold</code> acts as a strict minimum-response filter on the Determinant of the Hessian matrix: "
+                "<b>higher thresholds sharply reduce the number of detected keypoints</b>, retaining only the strongest, most salient "
+                "blob corners while rejecting weak texture variations. Conversely, lowering the threshold increases sensitivity to fine "
+                "details while admitting more background clutter.",
+            ),
+            (
+                "What are the descriptors in SURF used for, and why are they important?",
+                "A SURF descriptor is a compact <b>64-element floating-point vector</b> (computed from Haar wavelet responses "
+                "<code>dx</code>, <code>dy</code>, <code>|dx|</code>, <code>|dy|</code> summed over a <code>4 × 4</code> oriented grid) "
+                "that encodes local intensity structure. Descriptors make keypoints uniquely identifiable and invariant to scale, rotation "
+                "(unless using U-SURF), and linear illumination shifts for matching, homography, and object tracking.",
+            ),
+            (
+                "How does SURF compare to SIFT and ORB in feature detection and speed?",
+                "<b>SIFT (128-D float):</b> Highest sub-pixel accuracy and scale/rotation invariance via Difference-of-Gaussians (DoG), "
+                "but computationally slowest.<br>"
+                "<b>SURF (64-D float):</b> Approximates Hessian convolutions with box filters on integral images and smaller 64-D Haar "
+                "descriptors; faster than SIFT with strong repeatability (patented).<br>"
+                "<b>ORB (256-bit binary):</b> Built from FAST + rotated BRIEF; orders of magnitude faster via Hamming distance "
+                "(<code>XOR + popcount</code>) and patent-free, ideal for real-time SLAM.",
+            ),
+        ],
+        accent=accent,
     )

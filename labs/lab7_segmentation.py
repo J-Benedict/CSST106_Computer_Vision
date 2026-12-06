@@ -16,6 +16,13 @@ from torchvision.models.segmentation import (
     deeplabv3_mobilenet_v3_large,
 )
 
+from utils.apple_ui import (
+    LAB_BY_ID,
+    render_lab_workspace_header,
+    render_qa_cards,
+    render_section_label,
+    render_telemetry_strip,
+)
 from utils.cv_helpers import bgr_to_rgb, load_bgr_image
 
 
@@ -263,62 +270,67 @@ def run_lab7_semantic(scene_bgr: np.ndarray, overlay_alpha: float = 0.55) -> Dic
 
 
 def render(sample_paths: Dict[str, Path]) -> None:
-    """Render Lab Activity 7 Streamlit UI."""
-    st.header("Lab Activity 7 (Manual Lab 6): Image Segmentation Techniques")
-    st.caption("Course: CSST106 | Topic: Segmentation Technique | Week No.: 13")
+    """Render Lab Activity 7 Apple-inspired interactive workspace UI."""
+    accent = LAB_BY_ID["lab_07"]["accent"]
+    objective_md = """
+    **Objective:** Understand and apply four fundamental image segmentation paradigms — **Thresholding**
+    (Global Otsu & Adaptive), **Region-Based** (Region Growing & Watershed), **Edge-Based** (Canny + Closed Contours),
+    and **Deep Semantic Segmentation** (`DeepLabV3-MobileNetV3-Large`) — and compare them quantitatively (IoU) and qualitatively.
 
-    with st.expander("Objective & Procedure Overview", expanded=False):
-        st.markdown(
-            """
-            **Objective:** Understand and apply four fundamental image segmentation paradigms — **Thresholding**
-            (Global Otsu & Adaptive), **Region-Based** (Region Growing & Watershed), **Edge-Based** (Canny + Closed Contours),
-            and **Deep Semantic Segmentation** (`DeepLabV3-MobileNetV3-Large`) — and compare them quantitatively (IoU) and qualitatively.
-
-            **Procedure Summary:**
-            1. **Thresholding:** Apply `cv2.THRESH_OTSU` and `cv2.adaptiveThreshold` on grayscale images.
-            2. **Region-Based:** Grow homogeneous regions from seed `(x, y)` with tolerance `τ`, and apply `cv2.watershed`
-               with Distance Transform markers to separate touching objects.
-            3. **Edge-Based:** Extract edges (`cv2.Canny`), close gaps morphologically, and fill closed contours (`cv2.findContours`).
-            4. **Semantic:** Infer pixel-wise class masks using pre-trained `DeepLabV3-MobileNetV3-Large` on PASCAL VOC classes.
-            """
-        )
+    **Procedure Summary:**
+    1. **Thresholding:** Apply `cv2.THRESH_OTSU` and `cv2.adaptiveThreshold` on grayscale images.
+    2. **Region-Based:** Grow homogeneous regions from seed `(x, y)` with tolerance `τ`, and apply `cv2.watershed`
+       with Distance Transform markers to separate touching objects.
+    3. **Edge-Based:** Extract edges (`cv2.Canny`), close gaps morphologically, and fill closed contours (`cv2.findContours`).
+    4. **Semantic:** Infer pixel-wise class masks using pre-trained `DeepLabV3-MobileNetV3-Large` on PASCAL VOC classes.
+    """
+    render_lab_workspace_header("lab_07", objective_md)
 
     tab_classic, tab_semantic = st.tabs(
         [
-            "Methods 1–3: Thresholding, Region-Based & Edge-Based (IoU Benchmark)",
-            "Method 4: Deep Semantic Segmentation (DeepLabV3)",
+            "Methods 1–3: Classical Segmentation & IoU",
+            "Method 4: DeepLabV3 Semantic Segmentation",
         ]
     )
 
     # ---------------- CLASSICAL SEGMENTATION ----------------
     with tab_classic:
-        up_c = st.file_uploader(
-            "Upload a custom segmentation image (optional — touching coins sample + GT pre-loaded)",
-            type=["png", "jpg", "jpeg", "bmp"],
-            key="lab7_up_classic",
-        )
+        with st.expander("Upload Custom Segmentation Image (Optional — Touching Coins + GT Pre-Loaded)", expanded=False):
+            up_c = st.file_uploader(
+                "Upload a custom segmentation image",
+                type=["png", "jpg", "jpeg", "bmp"],
+                key="lab7_up_classic",
+            )
         img_bgr, src_label = load_bgr_image(sample_paths["lab7_coins"], uploaded_file=up_c)
         gt_mask = None
         if up_c is None and sample_paths["lab7_gt"].exists():
             gt_mask = cv2.imread(str(sample_paths["lab7_gt"]), cv2.IMREAD_GRAYSCALE)
 
         h, w = img_bgr.shape[:2]
-        st.info(f"**Active Input:** {src_label} | **Resolution:** `{w} × {h}`")
+        render_telemetry_strip(
+            [
+                ("Active Input", src_label),
+                ("Resolution", f"{w} × {h}"),
+                ("Ground Truth", "Loaded" if gt_mask is not None else "Otsu Reference"),
+            ],
+            accent=accent,
+        )
 
-        st.subheader("Interactive Controls")
-        c1, c2, c3, c4 = st.columns(4)
-        with c1:
-            adapt_blk = st.slider("Adaptive Block Size (odd)", 15, 165, 105, step=6, key="lab7_blk")
-            adapt_c = st.slider("Adaptive Constant C", -30, 20, -12, step=2, key="lab7_c")
-        with c2:
-            seed_x = st.slider("Region Seed X", 0, w - 1, min(105, w - 1), key="lab7_sx")
-            seed_y = st.slider("Region Seed Y", 0, h - 1, min(110, h - 1), key="lab7_sy")
-        with c3:
-            reg_tau = st.slider("Region Similarity τ", 5, 80, 35, step=5, key="lab7_tau")
-            ws_ratio = st.slider("Watershed Peak Ratio", 0.15, 0.80, 0.42, step=0.05, key="lab7_ws")
-        with c4:
-            canny_low = st.slider("Canny Low Threshold", 10, 200, 60, step=10, key="lab7_clow")
-            canny_high = st.slider("Canny High Threshold", 50, 300, 150, step=10, key="lab7_chigh")
+        with st.container(border=True, key="panel_lab7_controls"):
+            render_section_label("Classical Segmentation Control Deck")
+            c1, c2, c3, c4 = st.columns(4, gap="medium")
+            with c1:
+                adapt_blk = st.slider("Adaptive Block Size (odd)", 15, 165, 105, step=6, key="lab7_blk")
+                adapt_c = st.slider("Adaptive Constant C", -30, 20, -12, step=2, key="lab7_c")
+            with c2:
+                seed_x = st.slider("Region Seed X", 0, w - 1, min(105, w - 1), key="lab7_sx")
+                seed_y = st.slider("Region Seed Y", 0, h - 1, min(110, h - 1), key="lab7_sy")
+            with c3:
+                reg_tau = st.slider("Region Similarity τ", 5, 80, 35, step=5, key="lab7_tau")
+                ws_ratio = st.slider("Watershed Peak Ratio", 0.15, 0.80, 0.42, step=0.05, key="lab7_ws")
+            with c4:
+                canny_low = st.slider("Canny Low Threshold", 10, 200, 60, step=10, key="lab7_clow")
+                canny_high = st.slider("Canny High Threshold", 50, 300, 150, step=10, key="lab7_chigh")
 
         res = run_lab7_classical(
             img_bgr=img_bgr,
@@ -332,91 +344,120 @@ def render(sample_paths: Dict[str, Path]) -> None:
             canny_high=canny_high,
         )
 
-        st.markdown("#### 1. Thresholding Segmentation (Global Otsu vs. Adaptive)")
-        t_c1, t_c2, t_c3, t_c4 = st.columns(4)
-        with t_c1:
-            st.image(res["gray"], caption="Grayscale Input", use_container_width=True)
-        with t_c2:
-            st.image(res["otsu_mask"], caption=f"Global Otsu (T = {res['otsu_val']:.1f})", use_container_width=True)
-        with t_c3:
-            st.image(res["adapt_mean"], caption="Adaptive Mean Thresholding", use_container_width=True)
-        with t_c4:
-            st.image(res["adapt_gauss"], caption="Adaptive Gaussian Thresholding", use_container_width=True)
+        with st.container(border=True, key="panel_lab7_thresh"):
+            render_section_label("1. Thresholding Segmentation (Global Otsu vs. Adaptive)")
+            t_c1, t_c2, t_c3, t_c4 = st.columns(4, gap="medium")
+            with t_c1:
+                st.image(res["gray"], caption="Grayscale Input", width="stretch")
+            with t_c2:
+                st.image(res["otsu_mask"], caption=f"Global Otsu (T = {res['otsu_val']:.1f})", width="stretch")
+            with t_c3:
+                st.image(res["adapt_mean"], caption="Adaptive Mean Thresholding", width="stretch")
+            with t_c4:
+                st.image(res["adapt_gauss"], caption="Adaptive Gaussian Thresholding", width="stretch")
 
-        st.markdown("#### 2. Region-Based Segmentation (Region Growing & Watershed)")
-        r_c1, r_c2, r_c3, r_c4 = st.columns(4)
-        with r_c1:
-            st.image(
-                res["rg_overlay_rgb"],
-                caption=f"Region Growing Overlay (Seed=({seed_x},{seed_y}), τ={reg_tau})",
-                use_container_width=True,
-            )
-        with r_c2:
-            st.image(res["rg_mask"], caption="Region Growing Binary Mask", use_container_width=True)
-        with r_c3:
-            st.image(res["dist_transform_u8"], caption="Distance Transform Peaks", use_container_width=True)
-        with r_c4:
-            st.image(
-                res["ws_vis_rgb"],
-                caption=f"Watershed Result ({res['ws_object_count']} separated regions)",
-                use_container_width=True,
-            )
+        with st.container(border=True, key="panel_lab7_region"):
+            render_section_label("2. Region-Based Segmentation (Region Growing & Watershed)")
+            r_c1, r_c2, r_c3, r_c4 = st.columns(4, gap="medium")
+            with r_c1:
+                st.image(
+                    res["rg_overlay_rgb"],
+                    caption=f"Region Growing Overlay (Seed=({seed_x},{seed_y}), τ={reg_tau})",
+                    width="stretch",
+                )
+            with r_c2:
+                st.image(res["rg_mask"], caption="Region Growing Binary Mask", width="stretch")
+            with r_c3:
+                st.image(res["dist_transform_u8"], caption="Distance Transform Peaks", width="stretch")
+            with r_c4:
+                st.image(
+                    res["ws_vis_rgb"],
+                    caption=f"Watershed Result ({res['ws_object_count']} separated regions)",
+                    width="stretch",
+                )
 
-        st.markdown("#### 3. Edge-Based Segmentation vs. Watershed Boundaries")
-        e_c1, e_c2, e_c3, e_c4 = st.columns(4)
-        with e_c1:
-            st.image(res["canny_edges"], caption="Canny Edge Map", use_container_width=True)
-        with e_c2:
-            st.image(
-                res["edge_seg_mask"],
-                caption=f"Closed & Filled Contours ({res['edge_contour_count']} objects)",
-                use_container_width=True,
-            )
-        with e_c3:
-            st.image(res["edge_overlay_rgb"], caption="Edge-Based Contour Overlay", use_container_width=True)
-        with e_c4:
-            st.image(res["ref_gt"], caption="Reference / Ground-Truth Mask", use_container_width=True)
+        with st.container(border=True, key="panel_lab7_edge"):
+            render_section_label("3. Edge-Based Segmentation vs. Reference Mask")
+            e_c1, e_c2, e_c3, e_c4 = st.columns(4, gap="medium")
+            with e_c1:
+                st.image(res["canny_edges"], caption="Canny Edge Map", width="stretch")
+            with e_c2:
+                st.image(
+                    res["edge_seg_mask"],
+                    caption=f"Closed & Filled Contours ({res['edge_contour_count']} objects)",
+                    width="stretch",
+                )
+            with e_c3:
+                st.image(res["edge_overlay_rgb"], caption="Edge-Based Contour Overlay", width="stretch")
+            with e_c4:
+                st.image(res["ref_gt"], caption="Reference / Ground-Truth Mask", width="stretch")
 
-        st.subheader("Quantitative Benchmark (IoU / Jaccard Index & Execution Time)")
-        st.dataframe(res["metrics_df"], use_container_width=True, hide_index=True)
+        with st.container(border=True, key="panel_lab7_iou"):
+            render_section_label("Quantitative Benchmark (IoU / Jaccard Index & Execution Time)")
+            st.dataframe(res["metrics_df"], width="stretch", hide_index=True)
 
     # ---------------- SEMANTIC SEGMENTATION ----------------
     with tab_semantic:
-        up_sem = st.file_uploader(
-            "Upload a natural scene for DeepLabV3 semantic segmentation (optional — bundled scene pre-loaded)",
-            type=["png", "jpg", "jpeg", "bmp"],
-            key="lab7_up_sem",
-        )
+        with st.container(border=True, key="panel_lab7_sem_ctrl"):
+            render_section_label("DeepLabV3-MobileNetV3-Large Scene Studio")
+            sc1, sc2 = st.columns([2.0, 1.0], gap="medium")
+            with sc1:
+                up_sem = st.file_uploader(
+                    "Upload a natural scene for DeepLabV3 semantic segmentation (optional — bundled scene pre-loaded)",
+                    type=["png", "jpg", "jpeg", "bmp"],
+                    key="lab7_up_sem",
+                )
+            with sc2:
+                overlay_alpha = st.slider("Mask Overlay Opacity (α)", 0.10, 0.90, 0.55, step=0.05, key="lab7_alpha")
+
         sem_bgr, sem_src = load_bgr_image(sample_paths["lab7_semantic"], uploaded_file=up_sem)
-        overlay_alpha = st.slider("Mask Overlay Opacity (α)", 0.10, 0.90, 0.55, step=0.05, key="lab7_alpha")
-
         sem_res = run_lab7_semantic(sem_bgr, overlay_alpha=overlay_alpha)
-        st.info(
-            f"**Active Input:** {sem_src} | **Model:** `DeepLabV3-MobileNetV3-Large (PASCAL VOC)` | "
-            f"**Inference Time:** `{sem_res['infer_ms']:.1f} ms` | **Classes Detected:** `{sem_res['num_classes_detected']}`"
+
+        render_telemetry_strip(
+            [
+                ("Active Input", sem_src),
+                ("Model", "DeepLabV3-MobileNetV3-Large (PASCAL VOC)"),
+                ("Inference Time", f"{sem_res['infer_ms']:.1f} ms"),
+                ("Classes Detected", f"{sem_res['num_classes_detected']}"),
+            ],
+            accent=accent,
         )
 
-        s1, s2, s3 = st.columns(3)
-        with s1:
-            st.image(sem_res["orig_rgb"], caption="Original Natural Scene", use_container_width=True)
-        with s2:
-            st.image(sem_res["mask_rgb"], caption="Pixel-Level Semantic Class Mask", use_container_width=True)
-        with s3:
-            st.image(sem_res["overlay_rgb"], caption=f"Semantic Overlay (α={overlay_alpha})", use_container_width=True)
+        with st.container(border=True, key="panel_lab7_sem_vis"):
+            s1, s2, s3 = st.columns(3, gap="medium")
+            with s1:
+                st.image(sem_res["orig_rgb"], caption="Original Natural Scene", width="stretch")
+            with s2:
+                st.image(sem_res["mask_rgb"], caption="Pixel-Level Semantic Class Mask", width="stretch")
+            with s3:
+                st.image(sem_res["overlay_rgb"], caption=f"Semantic Overlay (α={overlay_alpha})", width="stretch")
 
-        st.markdown("**Detected Semantic Class Color Legend & Coverage**")
-        st.dataframe(sem_res["legend_df"], use_container_width=True, hide_index=True)
+        with st.container(border=True, key="panel_lab7_sem_tbl"):
+            render_section_label("Detected Semantic Class Color Legend & Coverage")
+            st.dataframe(sem_res["legend_df"], width="stretch", hide_index=True)
 
-    st.subheader("Required Post-Lab Question & Technique Comparison")
-    st.markdown(
-        """
-        **Question:** *Explain the differences between thresholding, region-based, edge-based, and semantic segmentation techniques. Provide one advantage and one limitation for each method.*
+    with st.container(border=True, key="panel_lab7_comp_tbl"):
+        render_section_label("Required Post-Lab Technique Comparison Matrix")
+        st.markdown(
+            """
+            | Technique | Core Mechanism | Key Advantage | Key Limitation | Ideal Use Case |
+            | :--- | :--- | :--- | :--- | :--- |
+            | **Thresholding (Otsu / Adaptive)** | Classifies pixels by grayscale intensity against global or local `T`. | Extremely fast (`O(N)`), zero training data needed. | Ignores spatial continuity; fails on overlapping brightness. | Document OCR, scanned forms, backlit silhouettes. |
+            | **Region-Based (Region Growing / Watershed)** | Groups connected homogeneous pixels or splits topographic distance basins. | Produces closed regions; **Watershed** separates touching objects. | Sensitive to seed placement and over-segmentation on noise. | Biomedical cell/nuclei counting, touching part separation. |
+            | **Edge-Based (Canny + Contours)** | Detects intensity discontinuities and closes boundary contours. | Captures sharp geometry across smooth lighting gradients. | Unclosed edge gaps leak during filling; noise sensitive. | Precision mechanical gauging, crack & lane extraction. |
+            | **Semantic Segmentation (DeepLabV3 / U-Net)** | Encoder-decoder CNN with ASPP classifying every pixel into semantic classes. | High-level scene understanding across clutter and shadows. | Heavy compute; requires pixel-labeled datasets; merges same-class touching instances. | Autonomous driving scene parsing, robotics, medical imaging. |
+            """
+        )
 
-        | Technique | Core Mechanism | Key Advantage | Key Limitation | Ideal Use Case |
-        | :--- | :--- | :--- | :--- | :--- |
-        | **Thresholding (Otsu / Adaptive)** | Classifies pixels solely by comparing grayscale intensity against a global or local threshold `T`. | Extremely fast (`O(N)`), trivial to implement, requires zero training data. | Ignores spatial continuity; global thresholding fails under uneven illumination or overlapping foreground/background histograms. | High-contrast document OCR, scanned forms, backlit silhouette inspection. |
-        | **Region-Based (Region Growing / Watershed)** | Groups spatially connected pixels sharing intensity homogeneity or partitions topographic distance basins between markers. | Naturally produces closed, connected regions; **Watershed** cleanly separates touching objects (e.g., clustered coins/cells). | Sensitive to seed placement and threshold `τ`, prone to **over-segmentation** on textured surfaces without careful marker filtering. | Biomedical cell/nuclei counting, organ/tumor volume delineation, touching parts separation. |
-        | **Edge-Based (Canny + Contours)** | Detects abrupt spatial intensity discontinuities and links/closes boundary contours around enclosed regions. | Captures sharp geometric shapes and local intensity transitions even when background brightness varies smoothly. | High sensitivity to noise and broken edges; unclosed edge gaps leak during contour filling and fail to separate touching objects cleanly. | Precision mechanical part gauging, crack detection, lane boundary extraction. |
-        | **Semantic Segmentation (DeepLabV3 / U-Net)** | End-to-end Deep CNN encoder-decoder with atrous spatial pyramid pooling classifying every pixel into semantic categories. | Understands high-level object context across clutter, shadows, textures, and complex natural scenes with multi-class labels. | High compute/memory footprint, slower CPU latency, requires large pixel-annotated training datasets (e.g., PASCAL VOC/COCO), and merges same-class touching instances. | Autonomous driving drivable-area/pedestrian parsing, robotics perception, medical multi-organ segmentation. |
-        """
+    render_qa_cards(
+        "Required Post-Lab Question Summary",
+        [
+            (
+                "Explain the differences between thresholding, region-based, edge-based, and semantic segmentation techniques.",
+                "<b>Thresholding</b> segments purely by pixel intensity; <b>Region-Based</b> enforces spatial connectivity and homogeneity "
+                "(with Watershed splitting touching instances via distance peaks); <b>Edge-Based</b> extracts and closes boundary gradients; "
+                "and <b>Deep Semantic Segmentation</b> uses CNN contextual features to label every pixel with real-world object categories.",
+            ),
+        ],
+        accent=accent,
     )
